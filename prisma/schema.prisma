@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum Term {
+  FIRST
+  SECOND
+  THIRD
+}
+
+enum Grade {
+  A
+  B
+  C
+  D
+  E
+  F
+}
+
+model User {
+  id                 String              @id @default(uuid()) @db.Uuid
+  email              String              @unique
+  passwordHash       String
+  name               String
+  role               UserRole            @default(TEACHER)
+  title              String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  announcements      Announcement[]
+  attendanceRecords  AttendanceRecord[]  @relation("AttendanceMarker")
+  scoresEntered      ScoreEntry[]        @relation("ScoreEditor")
+  reportComments     ReportComment[]     @relation("ReportCommentEditor")
+  assignedClasses    TeacherClass[]
+
+  @@index([role])
+}
+
+model SchoolClass {
+  id                String              @id @default(uuid()) @db.Uuid
+  name              String              @unique
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  students          Student[]
+  attendanceRecords AttendanceRecord[]
+  scores            ScoreEntry[]
+  teachers          TeacherClass[]
+}
+
+model TeacherClass {
+  id        String      @id @default(uuid()) @db.Uuid
+  teacherId String      @db.Uuid
+  classId   String      @db.Uuid
+  teacher   User        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([teacherId, classId])
+  @@index([classId])
+}
+
+model Subject {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @unique
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  scores    ScoreEntry[]
+}
+
+model Student {
+  id              String             @id @default(uuid()) @db.Uuid
+  fullName        String
+  admissionNumber String             @unique
+  classId         String             @db.Uuid
+  gender          Gender
+  guardianName    String
+  guardianPhone   String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  schoolClass     SchoolClass        @relation(fields: [classId], references: [id], onDelete: Restrict)
+  attendance      AttendanceEntry[]
+  scores          ScoreEntry[]
+  reportComments  ReportComment[]
+
+  @@index([classId])
+  @@index([fullName])
+}
+
+model AcademicSession {
+  id        String          @id @default(uuid()) @db.Uuid
+  name      String          @unique
+  startDate DateTime        @db.Date
+  endDate   DateTime        @db.Date
+  isCurrent Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  scores    ScoreEntry[]
+  comments  ReportComment[]
+
+  @@index([isCurrent])
+}
+
+model AttendanceRecord {
+  id          String             @id @default(uuid()) @db.Uuid
+  classId     String             @db.Uuid
+  date        DateTime           @db.Date
+  markedById  String             @db.Uuid
+  updatedAt   DateTime           @updatedAt
+  schoolClass SchoolClass        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  markedBy    User               @relation("AttendanceMarker", fields: [markedById], references: [id], onDelete: Restrict)
+  entries     AttendanceEntry[]
+
+  @@unique([classId, date])
+  @@index([date])
+}
+
+model AttendanceEntry {
+  id                 String           @id @default(uuid()) @db.Uuid
+  attendanceRecordId String           @db.Uuid
+  studentId          String           @db.Uuid
+  status             AttendanceStatus
+  attendanceRecord   AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Cascade)
+  student            Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([attendanceRecordId, studentId])
+  @@index([studentId])
+}
+
+model ScoreEntry {
+  id          String         @id @default(uuid()) @db.Uuid
+  studentId   String         @db.Uuid
+  classId     String         @db.Uuid
+  subjectId   String         @db.Uuid
+  sessionId   String         @db.Uuid
+  term        Term
+  ca          Int
+  exam        Int
+  total       Int
+  grade       Grade
+  updatedById String?        @db.Uuid
+  updatedAt   DateTime       @updatedAt
+  student     Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  schoolClass SchoolClass    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject     Subject        @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  session     AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  updatedBy   User?          @relation("ScoreEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, subjectId, sessionId, term])
+  @@index([classId, subjectId, sessionId, term])
+}
+
+model ReportComment {
+  id          String          @id @default(uuid()) @db.Uuid
+  studentId   String          @db.Uuid
+  sessionId   String          @db.Uuid
+  term        Term
+  comment     String
+  updatedById String?         @db.Uuid
+  updatedAt   DateTime        @updatedAt
+  student     Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session     AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  updatedBy   User?           @relation("ReportCommentEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([studentId, sessionId, term])
+}
+
+model Announcement {
+  id         String   @id @default(uuid()) @db.Uuid
+  title      String
+  message    String
+  date       DateTime @db.Date
+  authorId   String   @db.Uuid
+  createdAt  DateTime @default(now())
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+}
